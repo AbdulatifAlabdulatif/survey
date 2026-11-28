@@ -1,0 +1,7 @@
+# Cloudflare Pages: never serve a stored copy of the loader or the build number.
+/
+  Cache-Control: no-store
+/index.html
+  Cache-Control: no-store
+/version.json
+  Cache-Control: no-store
