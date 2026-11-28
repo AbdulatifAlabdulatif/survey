@@ -188,7 +188,7 @@
    Storage left by earlier versions, and (2) asks the server, bypassing all
    caches, which build is current; if this copy is older, it reloads itself
    once from a fresh address. Update BUILD here and in version.json together. */
-const BUILD = "2026-11-27.2";
+const BUILD = "2026-11-28.1";
 (function ensureFresh() {
   try {
     if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistrations()
@@ -585,7 +585,6 @@ function renderEnd(completed) {
   const c = el("div", {class:"sheet center"});
   if (completed) {
     c.append(el("h2", {}, "شكراً لمشاركتك"));
-    c.append(el("p", {}, "لا تتضمن إجابتك أي بيانات شخصية. لمعرفة المزيد عن حقوقك في حماية بياناتك الشخصية، يمكنك الرجوع إلى موقع الهيئة السعودية للبيانات والذكاء الاصطناعي (سدايا)."));
   } else {
     c.append(el("h2", {}, "شكراً لوقتك"));
     c.append(el("p", {}, "هذه الدراسة مخصّصة للبالغين (18 سنة فأكثر) الموافقين على المشاركة. لم تُسجَّل أي إجابة."));
