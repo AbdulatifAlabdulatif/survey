@@ -114,6 +114,7 @@ function alreadySubmitted() {
 
 function renderWelcome(step) {
   bar.style.width = "0%";
+  setTheme(null);
   stepEl.textContent = "";
   app.replaceChildren();
   const showInfo = DESKTOP || step !== 2;
@@ -168,8 +169,12 @@ function question(q, onAnswer) {
     const tail = q.text.slice(b + 1).trim();
     const lastStop = tail.lastIndexOf(".");
     box.append(el("p", {class:"scenario-context"}, q.text.slice(0, a).trim()));
-    const d = el("div", {class:"dialog", role:"note"});
-    d.append(el("p", {}, q.text.slice(a + 1, b).trim()));
+    const d = el("div", {class:"notice", role:"note"});
+    const head = el("div", {class:"notice-head"});
+    head.append(el("span", {class:"notice-icon", "aria-hidden":"true"}),
+                el("span", {class:"notice-app"}, q.id === "S_E" ? "رسالة من المتجر" : "رسالة من التطبيق"),
+                el("span", {class:"notice-time"}, "الآن"));
+    d.append(head, el("p", {class:"notice-text"}, q.text.slice(a + 1, b).trim()));
     box.append(d);
     if (lastStop > -1) box.append(el("p", {class:"scenario-note"}, tail.slice(0, lastStop + 1).trim()));
     box.append(el("p", {class:"qtext", id:lblId}, lastStop > -1 ? tail.slice(lastStop + 1).trim() : tail));
@@ -211,15 +216,15 @@ function markMissing(container, ids) {
 const DESKTOP = window.matchMedia("(min-width: 900px) and (hover: hover) and (pointer: fine)").matches;
 const COMPACT = !DESKTOP;
 const SCREENS = COMPACT
-  ? PAGES.flatMap(p => p.items.map(it => ({title: p.title, desc: p.desc, items: [it]})))
-  : PAGES.flatMap(p => {
+  ? PAGES.flatMap((p, sec) => p.items.map(it => ({sec, title: p.title, desc: p.desc, items: [it]})))
+  : PAGES.flatMap((p, sec) => {
       if (p.items.some(it => it.scenario))   // scenarios: one per screen
-        return p.items.map(it => ({title: p.title, desc: p.desc, items: [it]}));
+        return p.items.map(it => ({sec, title: p.title, desc: p.desc, items: [it]}));
       const MAX_ROWS = 6;                     // long matrices are split evenly
       const parts = Math.ceil(p.items.length / MAX_ROWS);
       const size = Math.ceil(p.items.length / parts);
       const out = [];
-      for (let i = 0; i < p.items.length; i += size) out.push({title: p.title, desc: p.desc, items: p.items.slice(i, i + size)});
+      for (let i = 0; i < p.items.length; i += size) out.push({sec, title: p.title, desc: p.desc, items: p.items.slice(i, i + size)});
       return out;
     });
 
@@ -255,15 +260,22 @@ function matrix(items, onAnswer) {
   return wrap;
 }
 
+// Each section has its own colour, taken in turn from the Platforms Code
+// palettes: SA green, lavender, gold, blue. Buttons and selected answers stay
+// SA green throughout.
+const THEMES = ["green", "lavender", "gold", "blue"];
+function setTheme(sec) { shell.dataset.theme = sec == null ? "green" : THEMES[sec % THEMES.length]; }
+
 function renderPage() {
   const p = SCREENS[page];
+  setTheme(p.sec);
   const thisPage = page;
   const single = p.items.length === 1;
   bar.style.width = Math.round((page / SCREENS.length) * 100) + "%";
   stepEl.textContent = (COMPACT ? "السؤال " : "الصفحة ") + (page + 1) + " من " + SCREENS.length;
   app.replaceChildren();
   const c = el("div", {class:"sheet" + (single ? " single" : "")});
-  c.append(el("h2", {}, p.title));
+  c.append(el("h2", {class:"section-title"}, p.title));
   if (p.desc) c.append(el("p", {class:"desc"}, p.desc));
   const err = el("p", {class:"err", role:"alert"});
   const last = page === SCREENS.length - 1;
@@ -285,6 +297,10 @@ function renderPage() {
   };
   if (DESKTOP && sameScale(p.items)) c.append(matrix(p.items, onAnswer));
   else p.items.forEach(q => c.append(question(q, onAnswer)));
+  if (COMPACT && !last) {
+    const qt = c.querySelector(".qtext");
+    if (qt) qt.after(el("p", {class:"auto-hint"}, "اختر إجابة وستنتقل تلقائياً إلى السؤال التالي"));
+  }
   c.append(err);
   const back = el("button", {class:"secondary", type:"button"}, "السابق");
   back.addEventListener("click", () => { page -= 1; page < 0 ? renderWelcome(2) : renderPage(); });
@@ -406,6 +422,7 @@ async function submit(btn, err) {
 }
 
 function renderEnd(completed) {
+  setTheme(null);
   bar.style.width = completed ? "100%" : "0%";
   stepEl.textContent = "";
   app.replaceChildren();
