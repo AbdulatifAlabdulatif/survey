@@ -148,7 +148,11 @@ function renderWelcome(step) {
     markMissing(g, missing);
     if (missing.length) { err.textContent = "يُرجى الإجابة عن السؤالين للمتابعة."; return fitToScreen(); }
     if (answers.consent !== "1" || answers.age18 !== "1") return renderEnd(false);
-    page = 0; renderPage();
+    const begin = () => {
+      if (COMPACT && !SCREENS.length) { setFrameHeight(); SCREENS = packScreens(); }
+      page = 0; renderPage();
+    };
+    (document.fonts && document.fonts.ready) ? document.fonts.ready.then(begin, begin) : begin();
   });
   const buttons = [];
   if (!DESKTOP) {
@@ -190,7 +194,8 @@ function question(q, onAnswer) {
     s.addEventListener("change", () => { answers[q.id] = s.value || undefined; done(); });
     box.append(s);
   } else {
-    const cls = "opts" + (q.row ? " row" : "") + (!q.row && !q.vertical && q.opts.length <= 4 ? " short" : "");
+    const mrow = COMPACT && q.row && !q.scenario && q.opts.length <= 5;
+    const cls = "opts" + (q.row ? " row" : "") + (mrow ? " mrow" : "") + (!q.row && !q.vertical && q.opts.length <= 4 ? " short" : "");
     const opts = el("div", {class:cls, role:"radiogroup", "aria-labelledby":lblId});
     q.opts.forEach(([v, t]) => {
       const lab = el("label");
@@ -212,11 +217,13 @@ function markMissing(container, ids) {
 // Layout by device type. A device counts as a computer only if it has a
 // mouse or trackpad (hover + fine pointer) AND a window at least 900px wide.
 // Computers: one section per screen, with rating scales shown as a matrix.
-// Phones and tablets: one question per screen, advancing automatically.
+// Phones and tablets: as many questions of a section as fit on the screen at
+// full size (scenarios always alone), advancing automatically once all are
+// answered. Five-point and true/false answers sit in one row.
 const DESKTOP = window.matchMedia("(min-width: 900px) and (hover: hover) and (pointer: fine)").matches;
 const COMPACT = !DESKTOP;
-const SCREENS = COMPACT
-  ? PAGES.flatMap((p, sec) => p.items.map(it => ({sec, title: p.title, desc: p.desc, items: [it]})))
+let SCREENS = COMPACT
+  ? []   // built by packScreens() once the participant starts
   : PAGES.flatMap((p, sec) => {
       if (p.items.some(it => it.scenario))   // scenarios: one per screen
         return p.items.map(it => ({sec, title: p.title, desc: p.desc, items: [it]}));
@@ -266,19 +273,60 @@ function matrix(items, onAnswer) {
 const THEMES = ["green", "lavender", "gold", "blue"];
 function setTheme(sec) { shell.dataset.theme = sec == null ? "green" : THEMES[sec % THEMES.length]; }
 
+// One screen's content; used both to draw a screen and to measure it.
+function buildSheet(p, onAnswer, withHint) {
+  const single = p.items.length === 1;
+  const c = el("div", {class:"sheet" + (single ? " single" : "")});
+  c.append(el("h2", {class:"section-title"}, p.title));
+  if (p.desc) c.append(el("p", {class:"desc"}, p.desc));
+  if (DESKTOP && sameScale(p.items)) c.append(matrix(p.items, onAnswer));
+  else p.items.forEach(q => c.append(question(q, onAnswer)));
+  if (withHint) {
+    if (single) {
+      const qt = c.querySelector(".qtext");
+      if (qt) qt.after(el("p", {class:"auto-hint"}, "اختر إجابة وستنتقل تلقائياً إلى السؤال التالي"));
+    } else {
+      c.append(el("p", {class:"auto-hint"}, "أجب عن الأسئلة وستنتقل تلقائياً إلى الصفحة التالية"));
+    }
+  }
+  return c;
+}
+
+// Phones: fill each screen with the questions of one section, in order, while
+// they fit the visible height at 92% size or larger (as in the approved mock-up).
+const PACK_MIN_SCALE = 0.92;
+function packScreens() {
+  const out = [];
+  const fits = scr => {
+    app.replaceChildren(buildSheet(scr, null, true));
+    applyScale(1);
+    return fitBox.offsetHeight * PACK_MIN_SCALE <= stage.clientHeight;
+  };
+  PAGES.forEach((p, sec) => {
+    const make = items => ({sec, title: p.title, desc: p.desc, items});
+    if (p.items.some(it => it.scenario)) { p.items.forEach(it => out.push(make([it]))); return; }
+    let cur = [];
+    p.items.forEach(it => {
+      if (cur.length && !fits(make(cur.concat([it])))) { out.push(make(cur)); cur = [it]; }
+      else cur.push(it);
+    });
+    if (cur.length) out.push(make(cur));
+  });
+  app.replaceChildren();
+  return out;
+}
+
 function renderPage() {
   const p = SCREENS[page];
   setTheme(p.sec);
   const thisPage = page;
   const single = p.items.length === 1;
   bar.style.width = Math.round((page / SCREENS.length) * 100) + "%";
-  stepEl.textContent = (COMPACT ? "السؤال " : "الصفحة ") + (page + 1) + " من " + SCREENS.length;
+  stepEl.textContent = "الصفحة " + (page + 1) + " من " + SCREENS.length;
   app.replaceChildren();
-  const c = el("div", {class:"sheet" + (single ? " single" : "")});
-  c.append(el("h2", {class:"section-title"}, p.title));
-  if (p.desc) c.append(el("p", {class:"desc"}, p.desc));
   const err = el("p", {class:"err", role:"alert"});
   const last = page === SCREENS.length - 1;
+  let c;
   const goNext = () => {
     const missing = p.items.map(q => q.id).filter(id => !answers[id]);
     markMissing(c, missing);
@@ -295,12 +343,7 @@ function renderPage() {
     err.textContent = "";
     if (COMPACT && !last) setTimeout(() => { if (page === thisPage) goNext(); }, 280);
   };
-  if (DESKTOP && sameScale(p.items)) c.append(matrix(p.items, onAnswer));
-  else p.items.forEach(q => c.append(question(q, onAnswer)));
-  if (COMPACT && !last) {
-    const qt = c.querySelector(".qtext");
-    if (qt) qt.after(el("p", {class:"auto-hint"}, "اختر إجابة وستنتقل تلقائياً إلى السؤال التالي"));
-  }
+  c = buildSheet(p, onAnswer, COMPACT && !last);
   c.append(err);
   const back = el("button", {class:"secondary", type:"button"}, "السابق");
   back.addEventListener("click", () => { page -= 1; page < 0 ? renderWelcome(2) : renderPage(); });
