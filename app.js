@@ -108,10 +108,6 @@ function el(tag, attrs = {}, text) {
   return e;
 }
 
-function alreadySubmitted() {
-  try { return localStorage.getItem("pp_survey_done") === "1"; } catch (e) { return false; }
-}
-
 function renderWelcome(step) {
   bar.style.width = "0%";
   setTheme(null);
@@ -454,7 +450,6 @@ async function submit(btn, err) {
     try { result = await sendPost(body); } catch (e) { reason += " p-" + (e.name || "error"); }
   }
   if (result && result.ok) {
-    try { localStorage.setItem("pp_survey_done", "1"); } catch (e) {}
     renderEnd(true);
   } else {
     if (result && result.error) reason += " s-" + result.error;
@@ -481,14 +476,7 @@ function renderEnd(completed) {
   refresh();
 }
 
-if (alreadySubmitted()) {
-  app.replaceChildren();
-  const c = el("div", {class:"sheet center"});
-  c.append(el("h2", {}, "تم استلام مشاركتك"));
-  c.append(el("p", {}, "شكراً لك. سُجّلت مشاركة سابقة من هذا المتصفح."));
-  app.append(c);
-  setNav([]);
-  refresh();
-} else {
-  renderWelcome(1);
-}
+// More than one response may be sent from the same browser (for example, a
+// shared device). Remove the flag older builds stored after a submission.
+try { localStorage.removeItem("pp_survey_done"); } catch (e) {}
+renderWelcome(1);
